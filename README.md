@@ -63,7 +63,7 @@ Then run `opencode auth login`.
 - **Server-side Image Generation**: The cloud backend's built-in image tool surfaces as OpenAI Responses `image_generation_call` items (base64 `result` + `revised_prompt`), Chat Completions `message.images` data URLs, and Anthropic `image` content blocks, in both streaming and non-streaming modes. Later turns keep a lightweight image marker instead of replaying the image bytes.
 - **Speed Tiers (`service_tier`)**: Supports `fast` (alias `priority`), `flex`, `ultrafast`, and `default` via request body `service_tier`, request header `X-Codex-Service-Tier`, or the Magpie `fast_mode` option. In Magpie each model also declares its tiers (`serviceTiers`: `priority`, `ultrafast`), so Fast / Ultrafast can be switched per model and per agent, as for the built-in Codex subscription.
 - **Standby Prewarm Pool & Multi-turn Reuse**: Background standby threads isolated by account, model, `service_tier`, instructions, and tool schema signature cut cold-start latency on subsequent turns with zero cross-conversation leakage.
-- **Quota Cards (Magpie)**: Reads live rate-limit windows (`5h`, `7d`, credits) from `DiscoveryService/ReadAccountRateLimits`. Windows are marked `credits: true` while the account holds credits, so Magpie keeps routing to an account past a used-up window, as it does for built-in ChatGPT accounts.
+- **Quota Cards (Magpie)**: Reads the account's Codex rate-limit windows (`5h`, `7d`) and credits from `DiscoveryService/ReadAccountRateLimits` and shows them on the card. Aeon turns are not gated by these access-token windows (a turn still answers with the weekly window at 100%), so the windows are sent `aside: true`: display only, and Magpie keeps routing to the account.
 
 ---
 

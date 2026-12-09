@@ -83,6 +83,28 @@ export function magpieServiceTiers(m) {
   return out
 }
 
+// Codex Aeon turns run on the Codex Cloud backend and are not gated by the
+// account's Codex (access-token) rate limits: a turn still answers with the
+// weekly window at 100%. ReadAccountRateLimits only reports those Codex
+// windows, so they are shown on the card but sent `aside`, which tells
+// Magpie that using them up doesn't stop the account. Without it Magpie
+// benches a working account until the window resets.
+export function magpieUsageWindows(rl) {
+  const windows = []
+  for (const [win, fallbackMins] of [[rl?.primary, 300], [rl?.secondary, 10080]]) {
+    if (!win) continue
+    const mins = Number(win.windowDurationMins || fallbackMins)
+    windows.push({
+      name: formatWindowName(mins),
+      used: Number(win.usedPercent || 0),
+      resetsAt: win.resetsAt ? Number(win.resetsAt) : undefined,
+      span: mins * 60,
+      aside: true,
+    })
+  }
+  return windows
+}
+
 function toConfigModel(m) {
   const variants = Object.fromEntries((m.efforts || ["low", "medium", "high", "xhigh", "max"]).map((e) => [e, {}]))
   return {
@@ -393,28 +415,7 @@ export async function CodexAeonPlugin({ client, magpie } = {}) {
         try {
           const rl = await readAccountRateLimits(cred, { signal })
           if (!rl) return { user: cred.email || cred.accountId, plan: formatPlanName(cred.plan), windows: [], signIn: "kept" }
-          const windows = []
-          if (rl.primary) {
-            const mins = Number(rl.primary.windowDurationMins || 300)
-            windows.push({
-              name: formatWindowName(mins),
-              used: Number(rl.primary.usedPercent || 0),
-              resetsAt: rl.primary.resetsAt ? Number(rl.primary.resetsAt) : undefined,
-              span: mins * 60,
-            })
-          }
-          if (rl.secondary) {
-            const mins = Number(rl.secondary.windowDurationMins || 10080)
-            windows.push({
-              name: formatWindowName(mins),
-              used: Number(rl.secondary.usedPercent || 0),
-              resetsAt: rl.secondary.resetsAt ? Number(rl.secondary.resetsAt) : undefined,
-              span: mins * 60,
-            })
-          }
-          // Like Magpie's built-in ChatGPT accounts: a used-up window doesn't
-          // stop an account that still holds credits, so routing keeps it.
-          if (hasUsableCredits(rl.credits)) for (const w of windows) w.credits = true
+          const windows = magpieUsageWindows(rl)
           return {
             plan: formatPlanName(rl.planType || cred.plan),
             user: cred.email || cred.accountId || "",

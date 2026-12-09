@@ -18,7 +18,7 @@ import {
   computeHistoryCharBudget,
   formatConversationToInput,
 } from "../lib/translator.mjs"
-import { CodexAeonPlugin, hasUsableCredits, magpieServiceTiers } from "../index.mjs"
+import { CodexAeonPlugin, hasUsableCredits, magpieServiceTiers, magpieUsageWindows } from "../index.mjs"
 import * as opencodeV1 from "../opencode.mjs"
 import opencodeV2 from "../opencode2.mjs"
 
@@ -1414,4 +1414,25 @@ test("Magpie sees Codex speed tiers, credits, and site like its built-in subscri
   const plain = {}
   await (await CodexAeonPlugin({})).config(plain)
   assert.equal(plain.provider["codex-aeon"].website, undefined)
+})
+
+test("usage windows are display-only: a used-up Codex window doesn't bench the Aeon account", () => {
+  // Shape of a live ReadAccountRateLimits reply on a Pro account whose weekly
+  // Codex quota is used up while Aeon turns still answer.
+  const rl = {
+    credits: { balance: "0", hasCredits: false, unlimited: false },
+    limitId: "codex",
+    planType: "PLAN_TYPE_PRO",
+    primary: { resetsAt: "1797066014", usedPercent: "100", windowDurationMins: "10080" },
+    rateLimitReachedType: "RATE_LIMIT_REACHED_TYPE_RATE_LIMIT_REACHED",
+  }
+  assert.deepEqual(magpieUsageWindows(rl), [
+    { name: "7d", used: 100, resetsAt: 1797066014, span: 604800, aside: true },
+  ])
+  const both = magpieUsageWindows({
+    primary: { usedPercent: "12", windowDurationMins: "300" },
+    secondary: { usedPercent: "40", windowDurationMins: "10080", resetsAt: "1797066014" },
+  })
+  assert.deepEqual(both.map((w) => [w.name, w.used, w.aside, w.credits]), [["5h", 12, true, undefined], ["7d", 40, true, undefined]])
+  assert.deepEqual(magpieUsageWindows(null), [])
 })
