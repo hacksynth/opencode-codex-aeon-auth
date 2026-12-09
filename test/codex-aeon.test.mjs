@@ -18,7 +18,7 @@ import {
   computeHistoryCharBudget,
   formatConversationToInput,
 } from "../lib/translator.mjs"
-import { CodexAeonPlugin } from "../index.mjs"
+import { CodexAeonPlugin, hasUsableCredits, magpieServiceTiers } from "../index.mjs"
 import * as opencodeV1 from "../opencode.mjs"
 import opencodeV2 from "../opencode2.mjs"
 
@@ -1387,4 +1387,31 @@ test("freeform custom tools stream custom_tool_call events and resume from custo
   assert.equal(responds.length, 1)
   assert.equal(responds[0].request.requestId, "custom:req:1")
   assert.equal(calls.filter((c) => c.method === RPC_METHODS.PREWARM).length, 1)
+})
+
+test("Magpie sees Codex speed tiers, credits, and site like its built-in subscription", async () => {
+  // Fast is "priority" to Magpie; flex and unknown tiers are not offered; image models get none.
+  assert.deepEqual(magpieServiceTiers({ serviceTiers: ["fast", "ultrafast", "flex", "priority"] }), ["priority", "ultrafast"])
+  assert.deepEqual(magpieServiceTiers({ serviceTiers: ["fast"], imageOutput: true }), [])
+  assert.deepEqual(magpieServiceTiers({}), [])
+  // The gateway's "priority" maps back to aeon's fast tier.
+  assert.equal(normalizeServiceTier("priority"), "fast")
+
+  const hooks = await CodexAeonPlugin({ magpie: { option: () => false } })
+  const models = await hooks.provider.models({ models: [{ id: "gpt-6.2-astra", name: "Codex Aeon · GPT-6.2-Astra", serviceTiers: ["fast", "ultrafast"] }] }, {})
+  assert.deepEqual(models["gpt-6.2-astra"].serviceTiers, ["priority", "ultrafast"])
+  assert.deepEqual(models["gpt-image-2"].serviceTiers, [])
+
+  assert.equal(hasUsableCredits({ hasCredits: true, balance: "12.5" }), true)
+  assert.equal(hasUsableCredits({ hasCredits: true, unlimited: true, balance: "0" }), true)
+  assert.equal(hasUsableCredits({ hasCredits: true, balance: "0" }), false)
+  assert.equal(hasUsableCredits({ hasCredits: false, balance: "50" }), false)
+  assert.equal(hasUsableCredits(undefined), false)
+
+  const cfg = {}
+  await hooks.config(cfg)
+  assert.equal(cfg.provider["codex-aeon"].website, "https://chatgpt.com/codex")
+  const plain = {}
+  await (await CodexAeonPlugin({})).config(plain)
+  assert.equal(plain.provider["codex-aeon"].website, undefined)
 })

@@ -20,3 +20,12 @@ jobs:
         run: npm test
       - name: Verify package tarball contents
         run: npm pack --dry-run
+
+  bun:
+    # Magpie runs plugins on Bun, so test there too.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Run unit tests on Bun
+        run: bun test ./test/codex-aeon.test.mjs

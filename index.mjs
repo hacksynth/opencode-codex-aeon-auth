@@ -67,6 +67,22 @@ function modelNpm(m) {
   return m.imageOutput ? NPM_CHAT : NPM_RESPONSES
 }
 
+// Magpie reads a model's speed tiers (m.serviceTiers) to offer per-agent
+// Fast / Ultrafast picks, as it does for its built-in Codex subscription.
+// Magpie names Fast "priority"; the gateway then sends service_tier
+// "priority" or "ultrafast", which normalizeServiceTier maps back.
+const CODEX_WEBSITE = "https://chatgpt.com/codex"
+
+export function magpieServiceTiers(m) {
+  if (m?.imageOutput || !Array.isArray(m?.serviceTiers)) return []
+  const out = []
+  for (const t of m.serviceTiers) {
+    const id = t === "fast" ? "priority" : t
+    if ((id === "priority" || id === "ultrafast") && !out.includes(id)) out.push(id)
+  }
+  return out
+}
+
 function toConfigModel(m) {
   const variants = Object.fromEntries((m.efforts || ["low", "medium", "high", "xhigh", "max"]).map((e) => [e, {}]))
   return {
@@ -88,6 +104,7 @@ function toConfigModel(m) {
       output: m.imageOutput ? ["image"] : ["text"],
     },
     variants,
+    serviceTiers: magpieServiceTiers(m),
     provider: {
       npm: modelNpm(m),
       api: VIRTUAL_BASE_URL,
@@ -125,8 +142,16 @@ function toRuntimeModel(m) {
       interleaved: false,
     },
     variants,
+    serviceTiers: magpieServiceTiers(m),
     also: [NPM_CHAT, NPM_ANTHROPIC],
   }
+}
+
+export function hasUsableCredits(credits) {
+  if (!credits?.hasCredits) return false
+  if (credits.unlimited) return true
+  const n = Number(credits.balance)
+  return Number.isFinite(n) && n > 0
 }
 
 function formatPlanName(planType) {
@@ -387,6 +412,9 @@ export async function CodexAeonPlugin({ client, magpie } = {}) {
               span: mins * 60,
             })
           }
+          // Like Magpie's built-in ChatGPT accounts: a used-up window doesn't
+          // stop an account that still holds credits, so routing keeps it.
+          if (hasUsableCredits(rl.credits)) for (const w of windows) w.credits = true
           return {
             plan: formatPlanName(rl.planType || cred.plan),
             user: cred.email || cred.accountId || "",
@@ -453,21 +481,12 @@ export async function CodexAeonPlugin({ client, magpie } = {}) {
               reasoningSummary: getBoolOption(magpie, "reasoning_summary", true),
             }
             const warmPool = getBoolOption(magpie, "warm_thread_pool", true)
-            const onComplete = ({ model, usage }) => {
-              if (usage && typeof magpie?.usage === "function") {
-                try {
-                  magpie.usage(PROVIDER_ID, {
-                    model,
-                    inputTokens: usage.inputTokens,
-                    cachedInputTokens: usage.cachedInputTokens,
-                    outputTokens: usage.outputTokens,
-                  })
-                } catch {}
-              }
-            }
+            // Usage reaches Magpie through each reply's own usage fields, which
+            // the gateway records. magpie.usage is only for requests the plugin
+            // sends on its own; calling it per turn would count turns twice.
 
             if (/\/images\/generations\/?$/i.test(pathname)) {
-              return executeImagesRequest(body, liveCred, { warmPool, signal, defaults, onComplete })
+              return executeImagesRequest(body, liveCred, { warmPool, signal, defaults })
             }
 
             let parsed
@@ -482,7 +501,6 @@ export async function CodexAeonPlugin({ client, magpie } = {}) {
             return executeProtocolRequest(parsed, liveCred, {
               warmPool,
               signal,
-              onComplete,
             })
           },
         }
@@ -497,6 +515,8 @@ export async function CodexAeonPlugin({ client, magpie } = {}) {
         name: PROVIDER_NAME,
         npm: NPM_RESPONSES,
         api: VIRTUAL_BASE_URL,
+        // Magpie links the provider card to this site; OpenCode doesn't know the key.
+        ...(magpie ? { website: CODEX_WEBSITE } : {}),
         ...was,
         models: { ...defaultMap, ...(was.models ?? {}) },
       }
