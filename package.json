@@ -19,7 +19,7 @@
     "access": "public"
   },
   "scripts": {
-    "test": "node --test test/codex-aeon.test.mjs"
+    "test": "node --test test/*.test.mjs"
   },
   "engines": {
     "node": ">=22"
