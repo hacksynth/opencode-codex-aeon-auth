@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in the plugin doesn't work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Never paste access tokens, refresh tokens, `auth.json` or account ids.** Redact them from logs."
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      options: [Magpie, OpenCode 1.x, OpenCode 2.x, Other]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Plugin version, host version, Node or Bun version, OS
+      placeholder: "plugin 0.1.0, Magpie 1.x, Bun 1.x, macOS 15"
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model, effort and speed tier
+      placeholder: "gpt-6.2-sol, high, ultrafast"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (redacted)
+      render: text

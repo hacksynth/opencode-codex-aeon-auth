@@ -10,6 +10,7 @@
   "files": [
     "LICENSE",
     "README.md",
+    "CHANGELOG.md",
     "index.mjs",
     "opencode.mjs",
     "opencode2.mjs",
@@ -19,7 +20,9 @@
     "access": "public"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:bun": "bun test ./test/",
+    "lint": "eslint ."
   },
   "engines": {
     "node": ">=22"
@@ -40,5 +43,9 @@
   "homepage": "https://github.com/hacksynth/opencode-codex-aeon-auth#readme",
   "bugs": {
     "url": "https://github.com/hacksynth/opencode-codex-aeon-auth/issues"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.0",
+    "globals": "^16.0.0"
   }
 }
