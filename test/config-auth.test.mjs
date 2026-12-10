@@ -5,6 +5,7 @@ import path from "node:path"
 import fs from "node:fs"
 import { normalizeEffort, normalizeServiceTier, stripProviderPrefix } from "../lib/constants.mjs"
 import { decodeJwtPayload, extractTokenMeta, parseCodexAuthText, readMagpieCodexAuth, refreshOAuthToken, resolveUpstreamCredential } from "../lib/auth.mjs"
+import { buildAsbHeaders } from "../lib/aeon/rpc.mjs"
 import { makeFakeJwt } from "./helpers.mjs"
 
 test("normalizeEffort, normalizeServiceTier, and stripProviderPrefix handle ultra, fast, priority, and prefixes", () => {
@@ -68,6 +69,41 @@ test("readMagpieCodexAuth reads codex entry from Magpie logins.json", () => {
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
+})
+
+test("resolveUpstreamCredential sends the upstream account id, not Magpie's display label", async () => {
+  const exp = Math.floor(Date.now() / 1000) + 3600
+  const jwt = makeFakeJwt({
+    exp,
+    "https://api.openai.com/auth": { chatgpt_account_id: "acct-upstream" },
+  })
+  const resolved = await resolveUpstreamCredential(
+    {
+      type: "oauth",
+      access: jwt,
+      refresh: "",
+      expires: exp * 1000,
+      accountId: "person@example.com",
+      metadata: { accountId: "acct-upstream", email: "person@example.com", source: "import" },
+    },
+    { allowLocalFallback: false },
+  )
+  assert.equal(resolved.accountId, "acct-upstream")
+  assert.equal(buildAsbHeaders(resolved)["ChatGPT-Account-Id"], "acct-upstream")
+
+  // The access token's claim is also authoritative when a record predates metadata.accountId.
+  const fromClaimsOnly = await resolveUpstreamCredential(
+    {
+      type: "oauth",
+      access: jwt,
+      refresh: "",
+      expires: exp * 1000,
+      accountId: "person@example.com",
+      metadata: { source: "import" },
+    },
+    { allowLocalFallback: false },
+  )
+  assert.equal(fromClaimsOnly.accountId, "acct-upstream")
 })
 
 test("Borrowed local Codex auth never burns external rotating refresh_token, and owned refreshes coalesce single-flight", async () => {
