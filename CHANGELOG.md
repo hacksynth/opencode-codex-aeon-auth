@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Magpie: `ChatGPT-Account-Id` now carries the upstream account id (`metadata.accountId` / the token's `chatgpt_account_id`) instead of the sign-in's display label, so `AddUserMessage` no longer fails with HTTP 403 `thread access denied`.
 - New turns are submitted with `StartIfIdle`. Without a mode the backend steered the message into a turn that was still running on a reused thread; a busy thread now fails with HTTP 409 (or falls back to a fresh thread for cached conversations).
 - An Attach stream that ends before `turnCompleted` no longer reports a truncated reply as success. It is reopened once if nothing was relayed yet; otherwise the turn is interrupted and the request fails with HTTP 502.
 - A reused thread with no requested speed tier now clears its tier explicitly instead of keeping the previous one.
